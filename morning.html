@@ -421,7 +421,7 @@
             cursor: pointer;
             border-radius: 3px;
             backdrop-filter: blur(10px);
-            transition: all 0.4s;
+            transition: background 0.4s, box-shadow 0.4s;
         }
 
         .surprise-btn:hover {
@@ -438,43 +438,97 @@
             display: none;
             align-items: center;
             justify-content: center;
-            background: rgba(0,0,0,0.9);
-            animation: fadeIn 0.5s ease;
+            overflow: hidden;
         }
-
-        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
         .surprise-content {
+            position: relative;
+            z-index: 1;
+            max-width: 92vw;
             text-align: center;
-            animation: scaleIn 0.6s ease;
         }
 
-        @keyframes scaleIn {
-            from { transform: scale(0.5); opacity: 0; }
-            to { transform: scale(1); opacity: 1; }
+        /* 文字从左至右渐显，图案和按钮同步淡入 */
+        .surprise-content > * {
+            opacity: 0;
         }
 
-        .surprise-icon { font-size: 90px; margin-bottom: 20px; }
+        .celebrating .surprise-content > * {
+            animation: revealBlessing 1s linear forwards;
+        }
+
+        @keyframes revealBlessing {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .surprise-text, .surprise-sub {
+            mask-image: linear-gradient(90deg, #000 36%, transparent 64%);
+            mask-size: 300% 100%;
+            mask-position: 0% 50%;
+        }
+
+        .celebrating .surprise-content > .surprise-text,
+        .celebrating .surprise-content > .surprise-sub {
+            animation: revealBlessing 1s linear forwards, revealText 1s ease-in-out;
+        }
+
+        @keyframes revealText {
+            from { mask-position: 100% 50%; }
+            to { mask-position: 0% 50%; }
+        }
+
+        .surprise-icon {
+            font-size: clamp(38px, 7vh, 56px);
+            margin-bottom: 18px;
+            filter: drop-shadow(0 2px 8px #17233b55);
+        }
 
         .surprise-text {
-            font-size: 32px;
-            color: #ffd700;
-            margin-bottom: 12px;
+            font-size: clamp(26px, 7vw, 36px);
+            font-weight: 400;
+            letter-spacing: .2em;
+            text-indent: .2em;
+            color: #fff4d6;
+            margin-bottom: 16px;
         }
 
         .surprise-sub {
-            font-size: 16px;
-            color: rgba(255,255,255,0.8);
-            margin-bottom: 30px;
+            font-size: clamp(15px, 4vw, 18px);
+            letter-spacing: .08em;
+            line-height: 1.7;
+            color: #fff;
+            margin-bottom: 36px;
+            text-shadow: 0 1px 5px #152034, 0 0 16px #14223899;
+        }
+
+        @supports (background-clip: text) or (-webkit-background-clip: text) {
+            .surprise-text {
+                background: linear-gradient(105deg, #ffdf99, #fff9e8, #e3f4ff, #fff9e8, #ffdf99);
+                background-size: 240% 100%;
+                -webkit-background-clip: text;
+                background-clip: text;
+                color: transparent;
+                filter: drop-shadow(0 1px 3px #18243d) drop-shadow(0 2px 10px #19243d88);
+            }
+
+            .celebrating .surprise-content > .surprise-text {
+                animation: revealBlessing 1s linear forwards, revealText 1s ease-in-out,
+                           textGlow 3s ease-in-out infinite alternate;
+            }
+        }
+
+        @keyframes textGlow {
+            to { background-position: 100% 50%; }
         }
 
         .surprise-close {
             font-family: 'Courier New', monospace;
-            background: transparent;
-            border: 1px solid rgba(255,215,0,0.5);
-            color: #ffd700;
-            padding: 12px 35px;
-            font-size: 12px;
+            background: rgba(22, 30, 47, .32);
+            border: 1px solid #ffe4a592;
+            color: #ffedc0;
+            padding: 11px 26px;
+            font-size: 13px;
             letter-spacing: 3px;
             cursor: pointer;
             border-radius: 3px;
@@ -482,27 +536,21 @@
         }
 
         .surprise-close:hover {
-            background: rgba(255,215,0,0.2);
+            background: rgba(22, 30, 47, .55);
         }
 
-        .confetti-container {
-            position: fixed;
-            top: 0; left: 0;
-            width: 100%; height: 100%;
-            pointer-events: none;
-            z-index: 99;
+        .celebrating .content, .celebrating .surprise-btn {
+            visibility: hidden;
         }
 
-        .confetti {
-            position: absolute;
-            width: 10px;
-            height: 10px;
-            animation: confettiFall 3s ease-out forwards;
-        }
-
-        @keyframes confettiFall {
-            0% { transform: translateY(-100px) rotate(0deg); opacity: 1; }
-            100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+        @media (prefers-reduced-motion: reduce) {
+            .surprise-modal * {
+                animation: none;
+            }
+            .celebrating .surprise-content > * {
+                animation: revealBlessing 1s linear forwards;
+                mask-image: none;
+            }
         }
 
         /* ========== 漏光特效 ========== */
@@ -798,8 +846,6 @@
         </div>
     </div>
 
-    <div class="confetti-container" id="confettiContainer"></div>
-
     <script>
         // ========== 音乐播放器 ==========
         let isPlaying = false;
@@ -827,7 +873,10 @@
         const name = params.get('n') || '';
         const customMsg = params.get('m') || '';
         const sender = params.get('f') || '';
-        const timeParam = params.get('t') || 'morning';
+        // 优先使用生成器选定的时段，直接打开页面时按本地时间问候。
+        const hour = new Date().getHours();
+        const localTime = hour < 6 || hour >= 18 ? 'evening' : hour < 11 ? 'morning' : 'noon';
+        const timeParam = ['morning', 'noon', 'evening'].includes(params.get('t')) ? params.get('t') : localTime;
 
         // ========== 诗句 & 问候 ==========
         const morningQuotes = [
@@ -854,14 +903,33 @@
             noon: { text: '中午好', emoji: '☀️' },
             evening: { text: '晚上好', emoji: '🌙' }
         };
-        const surprises = [
-            { icon: '🌟', text: '今日运势极佳', sub: '做任何事都会顺顺利利！' },
-            { icon: '💫', text: '好运降临', sub: '今天可能有意外惊喜~' },
-            { icon: '✨', text: '心想事成', sub: '愿望会慢慢实现。' },
-            { icon: '🍀', text: '幸运常伴', sub: '四叶草正在向你飞来...' },
-            { icon: '🌈', text: '美好的一天', sub: '暴风雨后总会有彩虹。' },
-            { icon: '🎯', text: '目标达成', sub: '今天目标都能顺利完成！' }
-        ];
+        const safeJourney = { icon: '🌃', text: '归途平安', sub: '愿你一路平安，回家有一盏暖灯等你。' };
+        const blessings = {
+            morning: [
+                { icon: '🌅', text: '晨光正好', sub: '愿清晨的第一缕阳光，照亮你今天的好心情。' },
+                { icon: '☀️', text: '早安，顺心', sub: '愿你出门一路顺风，想做的事都顺利开头。' },
+                { icon: '🌷', text: '清晨有喜', sub: '愿你一早就收到盼了很久的好消息。' },
+                { icon: '🍀', text: '好运相伴', sub: '愿你今天走的每一步，都有小小的好运相随。' },
+                { icon: '☕', text: '元气满满', sub: '愿你有一顿热乎的早餐，也有从容出发的时间。' },
+                { icon: '🌈', text: '一路晴朗', sub: '愿你抬头遇见好天气，转角遇见好心情。' }
+            ],
+            noon: [
+                { icon: '☀️', text: '午安，顺遂', sub: '愿你吃得香，歇得好，下午做事得心应手。' },
+                { icon: '🍵', text: '午后清闲', sub: '愿你忙里偷闲，喝杯茶，听一首喜欢的歌。' },
+                { icon: '🌿', text: '清风相伴', sub: '愿午后的风吹走疲惫，给你添几分轻快。' },
+                { icon: '🍊', text: '午间小喜', sub: '愿午餐有你爱吃的菜，身边有聊得来的人。' },
+                { icon: '🌤️', text: '午后晴好', sub: '愿你放松片刻，醒来又有满满的精神。' },
+                { icon: '✨', text: '渐入佳境', sub: '愿上午的努力，下午就有好回音。' }
+            ],
+            evening: [
+                { icon: '🌙', text: '晚安，好梦', sub: '愿你卸下白天的疲惫，今晚睡个安稳觉。' },
+                { icon: '✨', text: '星光伴你', sub: '愿今晚的星光陪你入梦，梦里有你想见的人。' },
+                safeJourney,
+                { icon: '🌟', text: '今夜安心', sub: '愿你把心事轻轻放下，明天醒来一身轻松。' },
+                { icon: '🌌', text: '夜色温柔', sub: '愿今夜有清风入窗，有好梦相伴。' },
+                { icon: '🌜', text: '一夜安眠', sub: '愿你睡到自然醒，睁眼就遇见明早的阳光。' }
+            ]
+        };
 
         // ========== 取景器状态 ==========
         const filterModes = ['STD', 'VIVID', 'MONO', 'WARM', 'COOL'];
@@ -917,7 +985,10 @@
 
         // ========== 内容初始化 ==========
         function initContent() {
-            const greeting = greetings[timeParam] || greetings.morning;
+            const greeting = greetings[timeParam];
+            if (timeParam === 'evening') {
+                document.querySelector('.surprise-btn').textContent = '✦ 领取晚安祝福 ✦';
+            }
             document.getElementById('greeting').innerHTML = `<span style="font-size:28px;margin-right:8px">${greeting.emoji}</span>${greeting.text}`;
 
             if (name) {
@@ -1071,31 +1142,24 @@
         }
 
         // ========== 惊喜功能 ==========
-        function createConfetti() {
-            const container = document.getElementById('confettiContainer');
-            const colors = ['#ffd700', '#ff6b6b', '#4ecdc4', '#45b7d1', '#96ceb4'];
-            for (let i = 0; i < 60; i++) {
-                const c = document.createElement('div');
-                c.className = 'confetti';
-                c.style.left = Math.random() * 100 + '%';
-                c.style.background = colors[Math.floor(Math.random() * colors.length)];
-                c.style.animationDelay = Math.random() * 0.5 + 's';
-                container.appendChild(c);
-                setTimeout(() => c.remove(), 3500);
-            }
-        }
+        let firstClaim = true;
 
         function showSurprise() {
-            const s = surprises[Math.floor(Math.random() * surprises.length)];
+            const options = blessings[timeParam];
+            const s = firstClaim && timeParam === 'evening'
+                ? safeJourney
+                : options[Math.floor(Math.random() * options.length)];
+            firstClaim = false;
             document.getElementById('surpriseIcon').textContent = s.icon;
             document.getElementById('surpriseText').textContent = s.text;
             document.getElementById('surpriseSub').textContent = s.sub;
             document.getElementById('surpriseModal').style.display = 'flex';
-            createConfetti();
+            document.body.classList.add('celebrating');
         }
 
         function closeSurprise() {
             document.getElementById('surpriseModal').style.display = 'none';
+            document.body.classList.remove('celebrating');
         }
 
         // ========== 彩蛋 1：双击 → 漏光 ==========
